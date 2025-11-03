@@ -1,0 +1,288 @@
+!<!doctype html>
+<html lang="uz">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>Roulette — Kazino O‘yini 🎡</title>
+<style>
+  :root{
+    --bg1:#070416;
+    --accent:#ff4da6;
+    --panel:#0f0f16;
+    --text:#e8e8ee;
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0;min-height:100vh;
+    background:linear-gradient(180deg,var(--bg1),#000);
+    color:var(--text);
+    font-family:Inter,system-ui,Segoe UI,Roboto,"Helvetica Neue",Arial;
+    display:flex;align-items:center;justify-content:center;padding:20px;
+  }
+  .wrap{max-width:1100px;width:100%;display:grid;grid-template-columns:1fr 360px;gap:20px}
+  .left{display:flex;flex-direction:column;align-items:center;gap:18px}
+  .wheel-wrap{width:520px;max-width:92%;height:520px;display:flex;align-items:center;justify-content:center;position:relative}
+  .wheel{
+    width:420px;height:420px;border-radius:50%;
+    box-shadow:0 15px 50px rgba(0,0,0,0.6), inset 0 0 40px rgba(255,255,255,0.02);
+    transition: transform 4s cubic-bezier(.17,.85,.45,1);
+    will-change: transform;
+    display:block;
+  }
+  /* pointer */
+  .pointer{
+    position:absolute;top:8px;left:50%;transform:translateX(-50%);
+    width:0;height:0;border-left:14px solid transparent;border-right:14px solid transparent;
+    border-bottom:26px solid #fff;filter:drop-shadow(0 6px 8px rgba(0,0,0,0.6));
+    z-index:10;
+  }
+  .center{
+    position:absolute;width:86px;height:86px;background:linear-gradient(180deg,#111,#1a1a2b);
+    border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:700;z-index:9;
+    box-shadow:0 6px 18px rgba(0,0,0,0.6), inset 0 0 8px rgba(255,255,255,0.02);
+    color:var(--text)
+  }
+
+  .panel{
+    background:linear-gradient(180deg, rgba(255,255,255,0.02), transparent);
+    border-radius:12px;padding:18px;min-height:200px;
+    box-shadow: 0 6px 30px rgba(0,0,0,0.6);
+    border:1px solid rgba(255,255,255,0.03);
+  }
+  .controls{display:flex;flex-direction:column;gap:12px}
+  label{font-size:13px;color:#cfcfe0}
+  select,input[type=number]{width:100%;padding:8px;border-radius:8px;border:1px solid rgba(255,255,255,0.06);background:#0b0b12;color:var(--text)}
+  .bets{display:flex;gap:8px;flex-wrap:wrap}
+  .btn{padding:10px 14px;border-radius:8px;border:none;background:linear-gradient(90deg,var(--accent),#ff8a3d);color:#111;font-weight:700;cursor:pointer}
+  .btn:active{transform:scale(.99)}
+  .status{margin-top:8px;font-size:15px}
+  .resultBox{margin-top:12px;padding:12px;border-radius:8px;background:rgba(255,255,255,0.02);text-align:center}
+  .balance{font-size:18px;color:#ffd86b;font-weight:700}
+  .small{font-size:13px;color:#aaa;margin-top:6px}
+  /* responsive */
+  @media (max-width:980px){.wrap{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="left">
+      <div class="wheel-wrap panel">
+        <div class="pointer" id="pointer" title="Pointer — natija shu tomonda"></div>
+        <div id="wheel" class="wheel"></div>
+        <div class="center" id="wheelCenter">ROULETTE</div>
+      </div>
+
+      <div class="panel" style="width:90%;max-width:720px">
+        <div style="display:flex;justify-content:space-between;align-items:center">
+          <div>Natija: <span id="lastResult">—</span></div>
+          <div class="balance">Balans: <span id="balance">1000</span></div>
+        </div>
+        <div class="small">Qoidalar: <strong>To‘g‘ri son</strong> — 35:1, <strong>Qizil / Qora / Juft / Toq</strong> — 1:1</div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="controls">
+        <label>Tikish turi</label>
+        <select id="betType">
+          <option value="red">Qizil</option>
+          <option value="black">Qora</option>
+          <option value="even">Juft</option>
+          <option value="odd">Toq</option>
+          <option value="number">To‘g‘ri raqam (0–36)</option>
+        </select>
+
+        <div id="numberPick" style="display:none">
+          <label>Raqamni kiriting (0–36)</label>
+          <input type="number" id="betNumber" min="0" max="36" value="7"/>
+        </div>
+
+        <label>Tikiladigan summa</label>
+        <input type="number" id="betAmount" min="10" step="10" value="50"/>
+
+        <div style="display:flex;gap:8px;margin-top:8px">
+          <button id="placeBtn" class="btn">Tikish Qo‘yish</button>
+          <button id="spinBtn" class="btn" style="flex:1;background:linear-gradient(90deg,#6bffb6,#00b894)">SPIN</button>
+        </div>
+
+        <div class="resultBox" id="message">Hozircha hech nima tikilmadi.</div>
+      </div>
+    </div>
+  </div>
+
+<script>
+/*
+  Soddalashtirilgan ruletka:
+  - 37 bo'lak: 0..36
+  - Rang va tartibni klassik ruletka tartibiga asosan belgilaymiz (Europian roulette order)
+  - Tikish obyekt saqlanadi; Tikib keyin SPIN bosilganda natija aniqlanadi.
+*/
+
+const wheel = document.getElementById('wheel');
+const lastResultEl = document.getElementById('lastResult');
+const balanceEl = document.getElementById('balance');
+const message = document.getElementById('message');
+const betType = document.getElementById('betType');
+const numberPick = document.getElementById('numberPick');
+const betNumber = document.getElementById('betNumber');
+const betAmount = document.getElementById('betAmount');
+const placeBtn = document.getElementById('placeBtn');
+const spinBtn = document.getElementById('spinBtn');
+
+let balance = 1000;
+let currentBet = null; // {type:'red'|'black'|'even'|'odd'|'number', value:number?, amount}
+balanceEl.textContent = balance;
+
+// Evropacha ruletka tartibi (0 dan keyin noyob ketma-ketlik)
+const wheelOrder = [0,32,15,19,4,21,2,25,17,34,6,27,13,36,11,30,8,23,10,5,24,16,33,1,20,14,31,9,22,18,29,7,28,12,35,3,26];
+// ranglar: 0 = green, then according to standard: use map for red numbers
+const redNumbers = new Set([1,3,5,7,9,12,14,16,18,19,21,23,25,27,30,32,34,36]);
+function getColor(n){
+  if(n === 0) return 'green';
+  return redNumbers.has(n) ? 'red' : 'black';
+}
+
+// generate conic-gradient string so wheel visually divisible
+function buildWheelGradient(){
+  const total = wheelOrder.length;
+  const step = 360 / total;
+  let parts = [];
+  for(let i=0;i<total;i++){
+    const n = wheelOrder[i];
+    const color = (n===0) ? '#0fbf8b' : (redNumbers.has(n)?'#ff4d6d':'#111');
+    const start = i * step;
+    const end = start + step;
+    parts.push(`${color} ${start}deg ${end}deg`);
+  }
+  // add thin separators (darker lines) using overlays would be ideal, but conic gradient is fine
+  wheel.style.background = `conic-gradient(${parts.join(',')})`;
+  wheel.style.border = '8px solid rgba(255,255,255,0.04)';
+}
+buildWheelGradient();
+
+// show numbers labels around wheel (simple)
+function buildNumberLabels(){
+  const total = wheelOrder.length;
+  const radius = 190;
+  for(let i=0;i<total;i++){
+    const n = wheelOrder[i];
+    const angle = (i/total) * Math.PI * 2 - Math.PI/2; // start at top
+    const el = document.createElement('div');
+    el.style.position='absolute';
+    el.style.left='50%';
+    el.style.top='50%';
+    el.style.transform='translate(-50%,-50%)';
+    el.style.color = getColor(n)==='red' ? '#ffb3bf' : (getColor(n)==='black'? '#d6d6d6' : '#e0ffe9');
+    el.style.fontSize='12px';
+    el.style.fontWeight='600';
+    const x = Math.cos(angle) * radius;
+    const y = Math.sin(angle) * radius;
+    el.style.transform = `translate(calc(-50% + ${x}px), calc(-50% + ${y}px))`;
+    el.textContent = n;
+    wheel.parentElement.appendChild(el);
+  }
+}
+buildNumberLabels();
+
+// Betting UI
+betType.addEventListener('change', ()=>{
+  if(betType.value === 'number') numberPick.style.display = 'block';
+  else numberPick.style.display = 'none';
+});
+
+placeBtn.addEventListener('click', ()=>{
+  const amt = Math.floor(Number(betAmount.value));
+  if(!amt || amt <= 0){ message.textContent = 'Iltimos, to‘g‘ri summa kiriting.'; return; }
+  if(amt > balance){ message.textContent = 'Balansda yetarli mablag‘ yo‘q.'; return; }
+  const type = betType.value;
+  let val = null;
+  if(type === 'number'){
+    const n = Number(betNumber.value);
+    if(Number.isNaN(n) || n < 0 || n > 36){ message.textContent = 'Raqam 0–36 oralig‘ida bo‘lishi kerak.'; return; }
+    val = n;
+  }
+  // lock this bet
+  currentBet = {type, value: val, amount: amt};
+  message.textContent = `Tikish joylandi: ${type}${val!==null?(' → '+val):''}, summa: ${amt}`;
+});
+
+// Spin logic
+let spinning = false;
+spinBtn.addEventListener('click', ()=>{
+  if(spinning) return;
+  if(!currentBet){ message.textContent = 'Avvalo tikish qo‘ying.'; return; }
+  if(currentBet.amount > balance){ message.textContent = 'Balansda yetarli mablag‘ yo‘q.'; return; }
+
+  // deduct bet
+  balance -= currentBet.amount;
+  balanceEl.textContent = balance;
+  message.textContent = 'Aylanmoqda...';
+  spinning = true;
+  spinBtn.disabled = true;
+
+  // pick a random winning index (0..36)
+  const winIndex = Math.floor(Math.random() * wheelOrder.length);
+  const total = wheelOrder.length;
+  const sectorAngle = 360 / total;
+
+  // compute random number of full rotations plus align so that chosen sector lands at pointer (top)
+  const extraRounds = Math.floor(Math.random()*3) + 4; // 4..6 full turns
+  // pointer is at 0deg (top). For the i-th sector we need rotation so that sector center goes to top.
+  // our wheel gradient started at 0deg = 0deg of first sector; center offset:
+  const targetAngle = extraRounds*360 + (winIndex + 0.5) * sectorAngle;
+
+  // apply transform (note: CSS rotates clockwise for positive angles, pointer at top)
+  wheel.style.transition = 'transform 4.2s cubic-bezier(.17,.85,.45,1)';
+  wheel.style.transform = `rotate(${targetAngle}deg)`;
+
+  // on transition end, reveal result
+  function onEnd(){
+    wheel.removeEventListener('transitionend', onEnd);
+    // normalize rotation to find final index (prevent huge rotation values)
+    let finalRotation = targetAngle % 360;
+    // compute which sector is at top
+    // since we rotated wheel by +angle, the sector at top is index = floor(finalRotation / sectorAngle) ? Need to map carefully.
+    // Because we rotated wheel forward, the sector that was at angle x will move. Easiest: winner is wheelOrder[winIndex].
+    const winningNumber = wheelOrder[winIndex];
+    const color = getColor(winningNumber);
+    lastResultEl.textContent = `${winningNumber} (${color})`;
+
+    // determine win
+    let payout = 0;
+    const bet = currentBet;
+    if(bet.type === 'number'){
+      if(bet.value === winningNumber) payout = bet.amount * 35;
+    } else if(bet.type === 'red' || bet.type === 'black'){
+      if((color==='red' && bet.type==='red') || (color==='black' && bet.type==='black')) payout = bet.amount * 1;
+    } else if(bet.type === 'even'){
+      if(winningNumber !== 0 && winningNumber % 2 === 0) payout = bet.amount * 1;
+    } else if(bet.type === 'odd'){
+      if(winningNumber % 2 === 1) payout = bet.amount * 1;
+    }
+
+    if(payout > 0){
+      balance += bet.amount + payout; // return stake + winnings (payout is net win based on bet.amount * n)
+      message.textContent = `🎉 Yutdingiz! Yutuq: ${payout}. (Stakingiz qaytarildi)`;
+    } else {
+      message.textContent = `😔 Yo‘q — yutqazdingiz. Natija: ${winningNumber} (${color})`;
+    }
+    balanceEl.textContent = balance;
+    currentBet = null;
+    spinning = false;
+    spinBtn.disabled = false;
+
+    // reset wheel rotation to small value to avoid very large transform accumulation
+    // set immediate small transition then set no transition
+    setTimeout(()=>{
+      wheel.style.transition = 'none';
+      // set rotation to the equivalent angle within 0-360 that represents same final position
+      const smallAngle = (winIndex + 0.5) * sectorAngle;
+      wheel.style.transform = `rotate(${smallAngle}deg)`;
+    }, 20);
+  }
+
+  wheel.addEventListener('transitionend', onEnd);
+});
+</script>
+</body>
+</html>
